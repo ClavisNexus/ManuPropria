@@ -13,10 +13,24 @@ const SIGNER_MAX_LENGTH = 256;
 // C0 and C1 controls, which no operation name needs
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 /**
- * Controls that can make the line read differently from what it contains: C0/C1 controls, and the bidirectional
- * embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069) used to reorder text in front of a reader.
+ * Characters that can make the line read differently from what it contains, which Clavis refuses in a request's line:
+ * C0 and C1 controls; characters that do not show, such as the soft hyphen (U+00AD), the Mongolian vowel separator
+ * (U+180E), the zero-width space, non-joiner and joiner (U+200B–U+200D), the word joiner and the other format
+ * characters of U+2060–U+206F, and the byte order mark (U+FEFF); and the marks, embeddings, overrides and isolates that
+ * change the direction of text (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069).
  */
-const UNSAFE_IN_SHOW = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
+const UNSAFE_IN_SHOW = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/;
+/**
+ * What the line of a version 1 call document may not contain: C0 and C1 controls and the bidirectional embeddings,
+ * overrides and isolates. Earlier releases accepted the other characters of UNSAFE_IN_SHOW, and calls signed with
+ * them still verify.
+ */
+const UNSAFE_IN_KEPT_SHOW = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+
+/** A character as U+XXXX, for messages. */
+function codePoint(character: string): string {
+  return `U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`;
+}
 
 /** What an agent, a tool or a job asks to run, and who has to sign it before it does. */
 export type Call = {
@@ -26,7 +40,8 @@ export type Call = {
   arguments: JsonObject;
   /**
    * The line the person reads on Connect before signing, written for them: what will happen, to what.
-   * Up to 500 characters after Connect's normalization. It becomes part of what they sign.
+   * Up to 500 characters after Connect's normalization, without control, invisible or direction-changing characters.
+   * It becomes part of what they sign.
    */
   show: string;
   /**
@@ -94,8 +109,12 @@ export async function prepareCall(call: Call): Promise<PreparedCall> {
   assertJsonObject(args, "arguments");
   const show = normalizeShow(call.show);
   if (show === null) invalid(`show must have text and be at most ${SHOW_MAX_LENGTH} characters after normalizing`);
-  if (UNSAFE_IN_SHOW.test(show) || !show.isWellFormed()) {
-    invalid("show contains control or bidirectional override characters, which can change what the user reads");
+  if (!show.isWellFormed()) invalid("show contains a lone surrogate");
+  const unsafe = UNSAFE_IN_SHOW.exec(show);
+  if (unsafe !== null) {
+    invalid(
+      `show contains ${codePoint(unsafe[0])}, a control, invisible or direction-changing character, which can make the line read differently from what it contains`,
+    );
   }
   if (typeof signer !== "string" || signer.trim() !== signer || signer.length === 0 || signer.length > SIGNER_MAX_LENGTH) {
     invalid("signer must be the person's ID in your app, with no surrounding spaces");
@@ -160,7 +179,7 @@ export function isCallDocument(value: unknown): value is CallDocument {
     isJsonObject(o.arguments) &&
     typeof o.show === "string" &&
     normalizeShow(o.show) === o.show &&
-    !UNSAFE_IN_SHOW.test(o.show) &&
+    !UNSAFE_IN_KEPT_SHOW.test(o.show) &&
     typeof o.signer === "string" &&
     o.signer.length > 0 &&
     (o.context === undefined || isJsonObject(o.context))

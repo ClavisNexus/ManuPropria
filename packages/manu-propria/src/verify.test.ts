@@ -15,9 +15,13 @@ const call: Call = {
   signer: "pw-alice",
 };
 
-async function kept(overrides: { action?: string; signer?: string; type?: string; request?: string; app?: string } = {}) {
+async function kept(
+  overrides: { show?: string; action?: string; signer?: string; type?: string; request?: string; app?: string } = {},
+) {
   const key = await receiptKey();
-  const document = callDocument(await prepareCall(call), crypto.randomUUID());
+  const prepared = callDocument(await prepareCall(call), crypto.randomUUID());
+  // A line given here stands for one an earlier release accepted, so it does not go through prepareCall
+  const document = overrides.show !== undefined ? { ...prepared, show: overrides.show } : prepared;
   const messageDigest = await messageDigestOf(document);
   const requestId = crypto.randomUUID();
   const signedAt = 1_791_747_759;
@@ -43,6 +47,18 @@ describe("verifySignedCall", () => {
     expect(result).toEqual({ ok: true, signature: signed, appId: APP_ID });
     // The receipt goes to the verifier as the string that was kept, bound to the request
     expect(verifier.reads).toEqual([{ expect: { aud: `request:${signed.requestId}` }, anchor: "skip" }]);
+  });
+
+  it("accepts a kept call whose line an earlier release accepted, and refuses one no release accepted", async () => {
+    // Earlier releases accepted the zero-width joiner in this emoji; signatureFor now refuses it, as Clavis does
+    const earlier = await kept({ show: "Deploy \u{1f469}\u200d\u{1f4bb} build to eu-west" });
+    expect(await verifySignedCall(earlier.signed, { verifier: earlier.verifier, appId: APP_ID })).toEqual({
+      ok: true,
+      signature: earlier.signed,
+      appId: APP_ID,
+    });
+    const reordered = await kept({ show: "Refund $120.00 on order \u202e2401\u202c" });
+    expect(await verifySignedCall(reordered.signed, { verifier: reordered.verifier })).toEqual({ ok: false, reason: "document" });
   });
 
   it("refuses a document changed after signing", async () => {
