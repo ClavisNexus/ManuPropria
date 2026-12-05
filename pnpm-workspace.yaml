@@ -2,6 +2,10 @@ packages:
   - "packages/*"
   - "examples/*"
 
+overrides:
+  # @modelcontextprotocol/client pulls cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high).
+  "cross-spawn@<7.1.1": ^7.1.1
+
 # 7 days. Install-time block; scripts/audit-min-release-age.mjs is the CI double-check.
 minimumReleaseAge: 10080
 trustPolicy: no-downgrade
