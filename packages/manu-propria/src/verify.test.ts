@@ -5,6 +5,9 @@ import type { SignedCall } from "./gate.js";
 import { APP_ID, appReceipt, fakeVerifier, receiptKey } from "./test-support/fake-clavis.js";
 import { verifySignedCall } from "./verify.js";
 
+/** Another app in the same sector as APP_ID */
+const OTHER_APP_ID = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
+
 const call: Call = {
   name: "refund",
   arguments: { orderId: "1042", amount: 120 },
@@ -12,7 +15,7 @@ const call: Call = {
   signer: "pw-alice",
 };
 
-async function kept(overrides: { action?: string; signer?: string; type?: string; request?: string } = {}) {
+async function kept(overrides: { action?: string; signer?: string; type?: string; request?: string; app?: string } = {}) {
   const key = await receiptKey();
   const document = callDocument(await prepareCall(call), crypto.randomUUID());
   const messageDigest = await messageDigestOf(document);
@@ -26,6 +29,7 @@ async function kept(overrides: { action?: string; signer?: string; type?: string
     iat: signedAt,
     key,
     ...(overrides.type !== undefined ? { type: overrides.type } : {}),
+    ...(overrides.app !== undefined ? { app: overrides.app } : {}),
   });
   const signed: SignedCall = { document, messageDigest, requestId, signer: document.signer, signedAt, receipt };
   return { signed, verifier: fakeVerifier(key) };
@@ -36,7 +40,7 @@ describe("verifySignedCall", () => {
     const { signed, verifier } = await kept();
     const stored = JSON.parse(JSON.stringify(signed)) as unknown;
     const result = await verifySignedCall(stored, { verifier, appId: APP_ID });
-    expect(result).toEqual({ ok: true, signature: signed });
+    expect(result).toEqual({ ok: true, signature: signed, appId: APP_ID });
     // The receipt goes to the verifier as the string that was kept, bound to the request
     expect(verifier.reads).toEqual([{ expect: { aud: `request:${signed.requestId}` }, anchor: "skip" }]);
   });
@@ -90,6 +94,33 @@ describe("verifySignedCall", () => {
       reason: "receipt",
       detail: "app",
     });
+  });
+
+  it("returns the app the receipt is for, so a receipt another app in the sector requested is told apart", async () => {
+    // Apps in one sector get the same signer for a person, so only the receipt's app tells the two apart
+    const forB = await kept({ app: OTHER_APP_ID });
+    expect(await verifySignedCall(forB.signed, { verifier: forB.verifier })).toEqual({
+      ok: true,
+      signature: forB.signed,
+      appId: OTHER_APP_ID,
+    });
+    expect(await verifySignedCall(forB.signed, { verifier: forB.verifier, appId: APP_ID })).toEqual({
+      ok: false,
+      reason: "receipt",
+      detail: "app",
+    });
+  });
+
+  it("refuses a receipt that names no app, even without appId", async () => {
+    const { signed, verifier } = await kept();
+    const noApp = {
+      verifyReceipt: async (receipt: string, options?: VerifyReceiptOptions) => {
+        const verified = await verifier.verifyReceipt(receipt, options);
+        const { app: _app, ...statement } = verified.statement;
+        return { ...verified, statement };
+      },
+    };
+    expect(await verifySignedCall(signed, { verifier: noApp })).toEqual({ ok: false, reason: "receipt", detail: "app" });
   });
 
   it("refuses a holder receipt", async () => {
