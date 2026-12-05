@@ -61,6 +61,15 @@ describe("verifySignedCall", () => {
     expect(await verifySignedCall(reordered.signed, { verifier: reordered.verifier })).toEqual({ ok: false, reason: "document" });
   });
 
+  it("answers document, without throwing, for a kept document with a lone surrogate", async () => {
+    const { signed, verifier } = await kept();
+    for (const key of ["name", "show", "signer"] as const) {
+      const broken = { ...signed, document: { ...signed.document, [key]: `${signed.document[key]}\ud800` } };
+      expect(await verifySignedCall(broken, { verifier }), key).toEqual({ ok: false, reason: "document" });
+    }
+    expect(verifier.reads).toEqual([]);
+  });
+
   it("refuses a document changed after signing", async () => {
     const { signed, verifier } = await kept();
     const tampered = { ...signed, document: { ...signed.document, arguments: { orderId: "1042", amount: 1200 } } };
