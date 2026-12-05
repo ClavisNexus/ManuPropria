@@ -1,6 +1,9 @@
 #!/bin/sh
 # Refuses, before anything leaves this machine, the pushes the rulesets refuse anyway, and tags
-# whose commit is not on main with every check run finished and passing.
+# whose commit is not on main with CI finished and passing.
+# CI is the ci workflow (.github/workflows/ci.yml), whatever its jobs are named. Other runs on the
+# commit do not block a tag: Agent watch is a weekly reading list, not CI, and neither is the
+# publish run of a tag already pushed there.
 # Enabled per clone with: git config core.hooksPath .githooks
 
 remote="$1"
@@ -35,19 +38,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         continue
       fi
       if ! command -v gh >/dev/null 2>&1 || [ -z "$repo" ]; then
-        deny "tag $tag: cannot read the check runs of $commit without gh and a GitHub remote."
+        deny "tag $tag: cannot read the CI runs of $commit without gh and a GitHub remote."
         continue
       fi
-      # Prints the number of runs, then the number not finished or not passing.
-      counts=$(gh api "repos/$repo/commits/$commit/check-runs?per_page=100" \
-        --jq '[.check_runs | length, ([.[] | select(.status != "completed" or ((.conclusion // "") | IN("success", "skipped", "neutral") | not))] | length)] | @tsv') \
-        || { deny "tag $tag: could not read the check runs of $commit."; continue; }
+      # Prints the number of CI runs on the commit (its push and the daily schedule), then the number
+      # not finished or not passing. A run passes only when every job in it passed or was skipped.
+      counts=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$commit&per_page=100" \
+        --jq '[(.workflow_runs | length), ([.workflow_runs[] | select(.status != "completed" or ((.conclusion // "") | IN("success", "skipped", "neutral") | not))] | length)] | @tsv') \
+        || { deny "tag $tag: could not read the CI runs of $commit."; continue; }
       total=$(printf '%s' "$counts" | cut -f1)
       bad=$(printf '%s' "$counts" | cut -f2)
       if [ "$total" = "0" ]; then
-        deny "tag $tag: $commit has no check runs yet; wait for main's CI."
+        deny "tag $tag: $commit has no CI runs yet; wait for main's CI."
       elif [ "$bad" != "0" ]; then
-        deny "tag $tag: $bad of $total check runs on $commit are still running or did not pass; wait or fix main."
+        deny "tag $tag: $bad of $total CI runs on $commit are still running or did not pass; wait or fix main."
       fi
       ;;
   esac
