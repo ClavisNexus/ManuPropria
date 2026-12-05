@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { callDocument, messageDigestOf, prepareCall, type Call } from "./call.js";
 import type { SignedCall } from "./gate.js";
 import { APP_ID, appReceipt, fakeVerifier, receiptKey } from "./test-support/fake-clavis.js";
+import { verifySignedCall } from "./verify.js";
 
 /** Another app in the same sector as APP_ID */
 const OTHER_APP_ID = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
-import { verifySignedCall } from "./verify.js";
 
 const call: Call = {
   name: "refund",
