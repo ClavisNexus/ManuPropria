@@ -212,12 +212,14 @@ import { verifySignedCall } from "@clavis.nexus/manu-propria";
 
 const verifier = createVerifier({ trustRoot: process.env.CLAVIS_TRUST_ROOT!, apiOrigin: "https://api.clavis.nexus" });
 const result = await verifySignedCall(record, { verifier, appId });
-// { ok: true, signature } or { ok: false, reason, detail? }
+// { ok: true, signature, appId } or { ok: false, reason, detail? }
 ```
+
+Pass your app's ID as `appId`. Apps in the same [sector](https://docs.clavis.nexus/en/sign-in#sectors) get the same `signer` for a person, so without it a receipt that another app in the sector requested passes every other check. `appId` in the result is the app the receipt is for; when you leave the option out, check that it is yours before you rely on the record.
 
 `app.verifier` of a client from `createAppClient` serves as well. The verifier reads Clavis's trust documents from the trust surface; the ledger's inclusion proof is not fetched. A verifier that cannot answer, for example when the trust surface is unreachable, throws its `AppClientError` instead of refusing the record.
 
-`reason` is `shape`, `document`, `digest`, `signer`, `shown`, `signed_at` or `receipt`. With `receipt`, `detail` is the verifier's reason, `type` (not an app receipt) or `app` (another app). The receipt's shape is in [Receipt](https://docs.clavis.nexus/en/signature#receipt).
+`reason` is `shape`, `document`, `digest`, `signer`, `shown`, `signed_at` or `receipt`. With `receipt`, `detail` is the verifier's reason, `type` (not an app receipt) or `app` (an app other than `appId`). The receipt's shape is in [Receipt](https://docs.clavis.nexus/en/signature#receipt).
 
 ## Waiting and limits
 

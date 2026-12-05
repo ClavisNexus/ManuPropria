@@ -227,12 +227,14 @@ import { verifySignedCall } from "@clavis.nexus/manu-propria";
 
 const verifier = createVerifier({ trustRoot: process.env.CLAVIS_TRUST_ROOT!, apiOrigin: "https://api.clavis.nexus" });
 const result = await verifySignedCall(record, { verifier, appId });
-// { ok: true, signature } または { ok: false, reason, detail? }
+// { ok: true, signature, appId } または { ok: false, reason, detail? }
 ```
+
+`appId` には自分の App の ID を渡します。同じ[セクター](https://docs.clavis.nexus/ja/sign-in#sectors)の App には同じ人の `signer` が同じ値で渡るため、渡さないと、セクター内のほかの App が依頼した受領も、残りの確認をすべて通ります。結果の `appId` は受領の宛先の App です。オプションを省いたときは、記録に頼る前に、それが自分の App か確かめます。
 
 `createAppClient` のクライアントの `app.verifier` も使えます。照合器は照合面の文書を読みます。台帳の包含証明は取りに行きません。照合面に届かないときなど、照合器が答えられないときは、記録を拒まずに照合器の `AppClientError` を投げます。
 
-`reason` は `shape`、`document`、`digest`、`signer`、`shown`、`signed_at`、`receipt` のどれかです。`receipt` のとき、`detail` は照合器の理由、`type`（App 向けの受領ではない）、`app`（別の App）のどれかです。受領の形は [受領](https://docs.clavis.nexus/ja/signature#receipt) にあります。
+`reason` は `shape`、`document`、`digest`、`signer`、`shown`、`signed_at`、`receipt` のどれかです。`receipt` のとき、`detail` は照合器の理由、`type`（App 向けの受領ではない）、`app`（`appId` と別の App）のどれかです。受領の形は [受領](https://docs.clavis.nexus/ja/signature#receipt) にあります。
 
 ## 待ち時間と上限
 

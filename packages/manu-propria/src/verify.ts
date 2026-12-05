@@ -8,7 +8,11 @@ export type VerifySignedCallOptions = {
    * from `createAppClient`.
    */
   verifier: Pick<Verifier, "verifyReceipt">;
-  /** Your app's ID. When given, the receipt must be for this app. */
+  /**
+   * Your app's ID: the receipt must be for this app. Pass it. Apps in the same sector get the same ID for the person
+   * (`signer`), so a receipt that another app in your sector requested passes every other check. Without it, compare
+   * `appId` in the result with your app's ID yourself.
+   */
   appId?: string;
 };
 
@@ -26,12 +30,20 @@ export type VerifySignedCallFailure =
   | "signed_at"
   /**
    * The receipt itself failed: the verifier refused it (`detail` is the verifier's reason), it is not an app
-   * receipt (`type`), or it is for another app (`app`).
+   * receipt (`type`), or it is for another app than `appId`, or names no app (`app`).
    */
   | "receipt";
 
 export type VerifySignedCallResult =
-  | { ok: true; signature: SignedCall }
+  | {
+      ok: true;
+      signature: SignedCall;
+      /**
+       * The app the receipt is for (`app` in its `app.sign@1` statement). It is `options.appId` when you passed one;
+       * otherwise check it is your app's before you rely on the record.
+       */
+      appId: string;
+    }
   | { ok: false; reason: VerifySignedCallFailure; detail?: string };
 
 const DIGEST = /^[A-Za-z0-9_-]{43}$/;
@@ -53,6 +65,9 @@ function refusalReason(error: unknown): string | undefined {
  * receipt for that request, and the receipt names the same signer and the same line. It does not check freshness or
  * whether the call ran; those belong to your records. The verifier reads Clavis's trust documents from the trust
  * surface; the ledger's inclusion proof is not fetched.
+ *
+ * The receipt must be for your app: pass `appId`, or compare `appId` in the result with your app's ID. Apps in the
+ * same sector share the person's ID, so without either, a receipt another app requested passes.
  *
  * A verifier that cannot answer (the trust surface unreachable, for example) throws its `AppClientError`.
  */
@@ -85,7 +100,10 @@ export async function verifySignedCall(value: unknown, options: VerifySignedCall
   }
   if (verified.type !== "receipt.app@1") return { ok: false, reason: "receipt", detail: "type" };
   const { statement, envelope } = verified;
-  if (options.appId !== undefined && statement.app !== options.appId) return { ok: false, reason: "receipt", detail: "app" };
+  const appId = statement.app;
+  if (typeof appId !== "string" || (options.appId !== undefined && appId !== options.appId)) {
+    return { ok: false, reason: "receipt", detail: "app" };
+  }
   if (statement.type !== "app.sign@1" || statement.digest !== v.messageDigest) return { ok: false, reason: "digest" };
   if (envelope.signer !== document.signer || v.signer !== document.signer) return { ok: false, reason: "signer" };
   const shown = asRecord(asRecord(envelope.ext)?.["shown@1"]);
@@ -102,5 +120,6 @@ export async function verifySignedCall(value: unknown, options: VerifySignedCall
       signedAt: v.signedAt,
       receipt: v.receipt,
     },
+    appId,
   };
 }
