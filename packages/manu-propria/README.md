@@ -181,11 +181,11 @@ The user signs a call document. `message_digest` is its SHA-256, Base64URL witho
 | `type` | Always `manu_propria.call@1`. This shape does not change; another shape gets another version. |
 | `id` | New for every signature request, so one signature authorizes one run. |
 | `name`, `arguments` | The operation and its arguments, exactly as the handler receives them. Arguments must be plain JSON: no `undefined`, `Date`, `BigInt`, non-finite numbers or lone surrogates. |
-| `show` | The line Connect showed, normalized as Connect binds it: NFC, runs of whitespace as one space, trimmed, at most 500 characters. The receipt's `envelope.ext["shown@1"].action` is the same string. A line with control characters or bidirectional overrides (U+202A–U+202E, U+2066–U+2069), which can make it read differently from what it contains, is refused. |
+| `show` | The line Connect showed, normalized as Connect binds it: NFC, runs of whitespace as one space, trimmed, at most 500 characters. The receipt's `envelope.ext["shown@1"].action` is the same string. It has no control characters and no bidirectional overrides (U+202A–U+202E, U+2066–U+2069). |
 | `signer` | The user's ID in your app on Clavis. The receipt's `envelope.signer` is the same. |
 | `context` | Present only when there is one. |
 
-Write `show` for the user: say what will happen and to what, and name everything the call changes. Clavis binds the line the user saw into the signature; whether the line describes the arguments is up to your code, and since both are in the document, anyone can compare them later.
+Write `show` for the user: say what will happen and to what, and name everything the call changes. Tabs and line breaks become spaces when the line is normalized; a line that still has a control, invisible or direction-changing character (C0 and C1 controls, U+00AD, U+061C, U+180E, U+200B–U+200F, U+202A–U+202E, U+2060–U+206F, U+FEFF) is refused with `invalid_call`, because it can read differently from what it contains. Clavis refuses the same characters. Clavis binds the line the user saw into the signature; whether the line describes the arguments is up to your code, and since both are in the document, anyone can compare them later.
 
 ## Keeping and checking a signed call
 
