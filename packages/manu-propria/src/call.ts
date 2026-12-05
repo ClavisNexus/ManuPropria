@@ -164,7 +164,7 @@ export function messageDigestOf(document: CallDocument): Promise<string> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** True when `value` has the exact shape of a version 1 call document. */
+/** True when `value` has the exact shape of a version 1 call document whose strings RFC 8785 can carry. */
 export function isCallDocument(value: unknown): value is CallDocument {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const o = value as Record<string, unknown>;
@@ -176,12 +176,15 @@ export function isCallDocument(value: unknown): value is CallDocument {
     UUID.test(o.id) &&
     typeof o.name === "string" &&
     o.name.length > 0 &&
+    o.name.isWellFormed() &&
     isJsonObject(o.arguments) &&
     typeof o.show === "string" &&
+    o.show.isWellFormed() &&
     normalizeShow(o.show) === o.show &&
     !UNSAFE_IN_KEPT_SHOW.test(o.show) &&
     typeof o.signer === "string" &&
     o.signer.length > 0 &&
+    o.signer.isWellFormed() &&
     (o.context === undefined || isJsonObject(o.context))
   );
 }

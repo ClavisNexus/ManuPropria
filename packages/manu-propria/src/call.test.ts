@@ -141,6 +141,15 @@ describe("callDocument", () => {
     expect(isCallDocument({ ...document, show: " padded " })).toBe(false);
   });
 
+  it("refuses a document with a lone surrogate in a string it carries", async () => {
+    const document = callDocument(await prepareCall(call), crypto.randomUUID());
+    for (const key of ["name", "show", "signer"] as const) {
+      expect(isCallDocument({ ...document, [key]: `${document[key]}\ud800` }), key).toBe(false);
+    }
+    expect(isCallDocument({ ...document, arguments: { note: "\udc00" } })).toBe(false);
+    expect(isCallDocument({ ...document, context: { "\ud800": 1 } })).toBe(false);
+  });
+
   it("still recognises a kept document whose line an earlier release accepted", async () => {
     const document = callDocument(await prepareCall(call), crypto.randomUUID());
     // Earlier releases accepted invisible characters such as the zero-width joiner in this emoji
